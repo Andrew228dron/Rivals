@@ -1,0 +1,924 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>RIVALS WEB - Multiplayer & Bots</title>
+<style>
+body { margin: 0; overflow: hidden; font-family: 'Segoe UI', Tahoma, sans-serif; user-select: none; background: #0f131a; color: white; }
+#crosshair { position: absolute; top: 50%; left: 50%; width: 16px; height: 16px; transform: translate(-50%, -50%); pointer-events: none; z-index: 10; }
+#crosshair::before, #crosshair::after { content: ''; position: absolute; background: #00ffcc; }
+#crosshair::before { top: 7px; left: 0; width: 16px; height: 2px; }
+#crosshair::after { top: 0; left: 7px; width: 2px; height: 16px; }
+#hud { position: absolute; top: 18px; width: 100%; display: flex; justify-content: center; align-items: center; gap: 30px; font-size: 24px; font-weight: 900; text-shadow: 2px 2px 0 #000; z-index: 5; }
+.score-box { background: rgba(0,0,0,0.7); padding: 8px 22px; border-radius: 10px; border: 2px solid #444; }
+#bot-weapon-badge { background: rgba(255, 23, 68, 0.25); border: 1px solid #ff1744; padding: 6px 14px; border-radius: 8px; font-size: 14px; color: #ff8a80; }
+#player-hp-bar { position: absolute; bottom: 30px; left: 30px; width: 250px; height: 26px; background: rgba(0,0,0,0.75); border: 2px solid #fff; border-radius: 6px; overflow: hidden; z-index: 5; }
+#player-hp-fill { width: 100%; height: 100%; background: #00e676; transition: width 0.1s; }
+#ammo-display { position: absolute; bottom: 30px; right: 30px; font-size: 32px; font-weight: bold; text-shadow: 2px 2px 0 #000; z-index: 5; }
+#hotbar { position: absolute; bottom: 25px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; z-index: 5; }
+.slot-hud { background: rgba(15, 20, 30, 0.85); border: 2px solid #444; border-radius: 8px; padding: 8px 14px; font-size: 13px; text-align: center; min-width: 90px; }
+.slot-hud.active { border-color: #00ffcc; background: rgba(0, 255, 204, 0.18); transform: translateY(-4px); }
+#menu { position: absolute; inset: 0; background: rgba(12, 16, 24, 0.88); display: flex; flex-direction: column; align-items: center; padding: 14px; z-index: 20; overflow-y: auto; }
+.top-bar { width: 94%; max-width: 1140px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+h1 { font-size: 34px; margin: 0; color: #ff3d00; letter-spacing: 2px; }
+.stats-group { display: flex; gap: 12px; align-items: center; }
+.lvl-badge { background: #1e293b; border: 2px solid #00e5ff; padding: 7px 14px; border-radius: 10px; font-size: 15px; font-weight: bold; color: #00e5ff; }
+.keys-badge { background: #232b3b; border: 2px solid #ffd700; padding: 7px 16px; border-radius: 10px; font-size: 18px; font-weight: bold; color: #ffd700; }
+.party-box { background: #18202c; border: 2px solid #3b82f6; border-radius: 12px; padding: 9px 16px; width: 94%; max-width: 1140px; display: flex; justify-content: space-between; align-items: center; margin-top: 8px; box-sizing: border-box; flex-wrap: wrap; gap: 8px; }
+.party-btn { background: #3b82f6; color: white; border: none; border-radius: 6px; padding: 6px 12px; cursor: pointer; font-weight: bold; }
+.party-input { padding: 6px; border-radius: 6px; border: 1px solid #475569; background: #0f172a; color: white; width: 135px; }
+.loadout-bar { display: flex; gap: 12px; margin: 10px 0; background: #18202c; padding: 8px 16px; border-radius: 10px; border: 1px solid #334155; flex-wrap: wrap; justify-content: center; }
+.loadout-slot { text-align: center; min-width: 140px; }
+.loadout-slot span { font-size: 11px; color: #94a3b8; display: block; }
+.loadout-slot strong { font-size: 13px; color: #00ffcc; }
+.tabs { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; justify-content: center; }
+.tab-btn { padding: 8px 16px; background: #1e293b; border: 2px solid #334155; color: white; border-radius: 8px; cursor: pointer; font-weight: bold; font-size: 13px; }
+.tab-btn.active { border-color: #00ffcc; background: #0f766e; }
+.weapons-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; width: 94%; max-width: 1140px; margin-bottom: 12px; }
+.weapon-card { background: #1e2738; border: 2px solid #3a4b6b; border-radius: 10px; padding: 10px; text-align: center; cursor: pointer; transition: 0.15s; }
+.weapon-card:hover { transform: translateY(-2px); border-color: #64748b; }
+.weapon-card.equipped { border-color: #00ffcc; background: #19323c; }
+.weapon-card.locked { opacity: 0.85; }
+.weapon-card h3 { margin: 0 0 5px; font-size: 15px; }
+.weapon-card p { font-size: 11px; color: #94a3b8; margin: 2px 0; }
+.price-tag { margin-top: 6px; padding: 4px; border-radius: 6px; font-weight: bold; font-size: 12px; background: #ffd700; color: #000; }
+.equipped-tag { background: #00ffcc; color: #000; }
+.owned-tag { background: #334155; color: #fff; }
+button#play-btn { padding: 12px 50px; font-size: 22px; font-weight: 900; background: #00e676; color: #000; border: none; border-radius: 10px; cursor: pointer; text-transform: uppercase; }
+button#play-btn:hover { background: #00c853; }
+#round-msg { position: absolute; top: 35%; width: 100%; text-align: center; font-size: 44px; font-weight: 900; color: #ffea00; text-shadow: 3px 3px 0 #000; display: none; z-index: 15; }
+</style>
+</head>
+<body>
+
+<div id="hud">
+    <div class="score-box" style="border-color: #00e676;">ВЫ: <span id="p-score">0</span></div>
+    <div id="bot-weapon-badge">Оружие бота: Автомат</div>
+    <div class="score-box" style="border-color: #ff1744;">БОТ: <span id="b-score">0</span></div>
+</div>
+
+<div id="crosshair"></div>
+<div id="round-msg">РАУНД ВЫИГРАН!</div>
+
+<div id="player-hp-bar"><div id="player-hp-fill"></div></div>
+<div id="hotbar">
+    <div class="slot-hud active" id="hud-slot-0">[1] Основное</div>
+    <div class="slot-hud" id="hud-slot-1">[2] Второстеп.</div>
+    <div class="slot-hud" id="hud-slot-2">[3] Ближний</div>
+    <div class="slot-hud" id="hud-slot-3">[4] Граната</div>
+</div>
+<div id="ammo-display">30 / 30</div>
+
+<div id="menu">
+    <div class="top-bar">
+        <h1>RIVALS WEB</h1>
+        <div class="stats-group">
+            <div class="lvl-badge">⭐ Уровень <span id="player-lvl">1</span> (<span id="player-xp">0</span>/100 XP)</div>
+            <div class="keys-badge">🔑 Ключи: <span id="keys-count">0</span></div>
+        </div>
+    </div>
+
+    <div class="party-box">
+        <div>
+            <strong style="color: #60a5fa; font-size: 14px;">👥 ПАТИ С ДРУГОМ</strong>
+            <div style="font-size: 12px; color: #e2e8f0; margin-top: 2px;">
+                1. Вы (Лидер) — <span style="color:#00e676;">Готов</span> |
+                2. <span id="friend-slot" style="color:#94a3b8;">Свободный слот</span>
+            </div>
+        </div>
+        <div style="display: flex; gap: 6px; align-items: center;">
+            <div style="background: #0f172a; padding: 5px 10px; border-radius: 6px; border: 1px solid #334155; font-size: 12px;">
+                Код: <strong id="my-party-code" style="color: #ffd700; user-select: text;">...</strong>
+                <button class="party-btn" onclick="copyPartyCode()">Копировать</button>
+            </div>
+            <input id="join-code-input" class="party-input" placeholder="Код друга">
+            <button class="party-btn" style="background:#00e676; color:#000;" onclick="joinFriendParty()">Вступить</button>
+        </div>
+    </div>
+
+    <div class="loadout-bar">
+        <div class="loadout-slot"><span>[1] ОСНОВНОЕ</span><strong id="ld-primary">Штурмовая винтовка</strong></div>
+        <div class="loadout-slot"><span>[2] ВТОРОСТЕПЕННОЕ</span><strong id="ld-secondary">Пистолет</strong></div>
+        <div class="loadout-slot"><span>[3] БЛИЖНИЙ БОЙ</span><strong id="ld-melee">Кулаки</strong></div>
+        <div class="loadout-slot"><span>[4] ГРАНАТА</span><strong id="ld-utility">Граната</strong></div>
+    </div>
+
+    <div class="tabs">
+        <button class="tab-btn active" onclick="switchTab('primary', this)">Основное (1)</button>
+        <button class="tab-btn" onclick="switchTab('secondary', this)">Второстепенное (2)</button>
+        <button class="tab-btn" onclick="switchTab('melee', this)">Ближний бой (3)</button>
+        <button class="tab-btn" onclick="switchTab('utility', this)">Гранаты (4)</button>
+    </div>
+
+    <div class="weapons-grid" id="weapons-grid"></div>
+
+    <div style="margin-bottom: 12px; text-align: center;">
+        <div id="map-selector" style="display: flex; gap: 6px; flex-wrap: wrap; justify-content: center;">
+            <button class="tab-btn active" onclick="selectMap('construction', this)">🏗️ Стройка (Кран)</button>
+            <button class="tab-btn" onclick="selectMap('arena', this)">🏟️ Arena</button>
+            <button class="tab-btn" onclick="selectMap('station', this)">🚉 Station</button>
+            <button class="tab-btn" onclick="selectMap('docks', this)">🚢 Docks</button>
+            <button class="tab-btn" onclick="selectMap('crossroads', this)">⚔️ Crossroads</button>
+            <button class="tab-btn" onclick="selectMap('onyx', this)">🌑 Onyx (Ночь)</button>
+        </div>
+    </div>
+
+    <button id="play-btn" onclick="hostStartMatch()">В БОЙ</button>
+</div>
+
+<script>
+const uThree = String.fromCharCode(104,116,116,112,115,58,47,47,99,100,110,106,115,46,99,108,111,117,100,102,108,97,114,101,46,99,111,109,47,97,106,97,120,47,108,105,98,115,47,116,104,114,101,101,46,106,115,47,114,49,50,56,47,116,104,114,101,101,46,109,105,110,46,106,115);
+const uPeer = String.fromCharCode(104,116,116,112,115,58,47,47,117,110,112,107,103,46,99,111,109,47,112,101,101,114,106,115,64,49,46,53,46,50,47,100,105,115,116,47,112,101,101,114,106,115,46,109,105,110,46,106,115);
+document.write('<scr' + 'ipt src="' + uThree + '"><\/scr' + 'ipt>');
+document.write('<scr' + 'ipt src="' + uPeer + '"><\/scr' + 'ipt>');
+</script>
+<script>
+const ARMORY = {
+    ar:         { id: 'ar', slot: 'primary', name: 'Штурмовая винтовка', price: 0, dmg: 17, rate: 115, ammo: 30, spread: 0.015, pellets: 1, reload: 1200, color: 0x333333, desc: 'Сбалансированный автомат' },
+    burst:      { id: 'burst', slot: 'primary', name: 'Импульсная винтовка', price: 15, dmg: 22, rate: 260, ammo: 24, spread: 0.008, pellets: 1, reload: 1300, color: 0x00bcd4, desc: 'Высокая точность и урон' },
+    shotgun:    { id: 'shotgun', slot: 'primary', name: 'Дробовик', price: 25, dmg: 14, rate: 750, ammo: 6, spread: 0.09, pellets: 8, reload: 1500, color: 0x795548, desc: '8 дробинок в упор' },
+    sniper:     { id: 'sniper', slot: 'primary', name: 'Снайперская винтовка', price: 40, dmg: 85, rate: 1150, ammo: 5, spread: 0.001, pellets: 1, reload: 1800, color: 0x2e7d32, desc: 'Ваншот в голову (153)' },
+    crossbow:   { id: 'crossbow', slot: 'primary', name: 'Арбалет', price: 55, dmg: 75, rate: 850, ammo: 1, spread: 0, pellets: 1, reload: 1100, color: 0x8d6e63, desc: 'Быстрая перезарядка' },
+    minigun:    { id: 'minigun', slot: 'primary', name: 'Миниган', price: 75, dmg: 11, rate: 55, ammo: 100, spread: 0.045, pellets: 1, reload: 2500, color: 0x455a64, desc: 'Шквал пуль, 100 патронов' },
+    railgun:    { id: 'railgun', slot: 'primary', name: 'Рельсотрон', price: 120, dmg: 110, rate: 1600, ammo: 3, spread: 0, pellets: 1, reload: 2000, color: 0x6200ea, desc: 'Лазерный луч, ваншот' },
+    rpg:        { id: 'rpg', slot: 'primary', name: 'РПГ-7', price: 150, dmg: 95, rate: 1400, ammo: 2, spread: 0.01, pellets: 1, reload: 1700, color: 0x558b2f, explosive: true, rocketJump: true, desc: 'Взрыв + Рокет-джамп на кран!' },
+
+    pistol:     { id: 'pistol', slot: 'secondary', name: 'Пистолет', price: 0, dmg: 20, rate: 220, ammo: 15, spread: 0.012, pellets: 1, reload: 900, color: 0x616161, desc: 'Стартовый пистолет' },
+    uzi:        { id: 'uzi', slot: 'secondary', name: 'Микро-Узи', price: 20, dmg: 12, rate: 75, ammo: 25, spread: 0.04, pellets: 1, reload: 1100, color: 0x212121, desc: 'Бешеная скорострельность' },
+    revolver:   { id: 'revolver', slot: 'secondary', name: 'Револьвер', price: 35, dmg: 48, rate: 520, ammo: 6, spread: 0.005, pellets: 1, reload: 1400, color: 0xbdbdbd, desc: 'Мощный калибр' },
+    flare:      { id: 'flare', slot: 'secondary', name: 'Ракетница', price: 50, dmg: 55, rate: 1200, ammo: 2, spread: 0.02, pellets: 1, reload: 1500, color: 0xd50000, explosive: true, rocketJump: true, desc: 'Взрыв + мини-подброс' },
+    raypistol:  { id: 'raypistol', slot: 'secondary', name: 'Бластер', price: 90, dmg: 34, rate: 280, ammo: 12, spread: 0.002, pellets: 1, reload: 1100, color: 0x00e5ff, desc: 'Без разброса' },
+
+    fists:      { id: 'fists', slot: 'melee', name: 'Кулаки', price: 0, dmg: 28, rate: 380, range: 4.2, speedBonus: 1.08, color: 0xffcc80, desc: '+8% к скорости бега' },
+    knife:      { id: 'knife', slot: 'melee', name: 'Нож', price: 15, dmg: 45, rate: 320, range: 4.5, speedBonus: 1.15, color: 0x90a4ae, desc: '+15% к скорости бега' },
+    axe:        { id: 'axe', slot: 'melee', name: 'Боевой топор', price: 30, dmg: 60, rate: 500, range: 5.0, speedBonus: 1.12, color: 0xd84315, desc: '+12% скорости' },
+    katana:     { id: 'katana', slot: 'melee', name: 'Катана', price: 45, dmg: 65, rate: 450, range: 5.8, speedBonus: 1.18, color: 0xe0e0e0, desc: '+18% скорости' },
+    scythe:     { id: 'scythe', slot: 'melee', name: 'Коса Жнеца', price: 100, dmg: 90, rate: 600, range: 6.5, speedBonus: 1.22, color: 0xaa00ff, desc: '+22% скорости' },
+
+    frag:       { id: 'frag', slot: 'utility', name: 'Граната', price: 0, dmg: 85, ammo: 2, type: 'frag', color: 0x2e7d32, desc: 'Осколочный взрыв' },
+    flashbang:  { id: 'flashbang', slot: 'utility', name: 'Светошумовая', price: 25, dmg: 15, ammo: 3, type: 'flash', color: 0xffffff, desc: 'Оглушает бота на 3 сек' },
+    molotov:    { id: 'molotov', slot: 'utility', name: 'Молотов', price: 30, dmg: 65, ammo: 2, type: 'molotov', color: 0xff6d00, desc: 'Огненный взрыв' },
+    satchel:    { id: 'satchel', slot: 'utility', name: 'Взрывпакет C4', price: 65, dmg: 110, ammo: 2, type: 'frag', color: 0xc62828, desc: 'Мощный заряд' }
+};
+
+let saveData = JSON.parse(localStorage.getItem('rivals_web_save')) || {
+    keys: 0,
+    level: 1,
+    xp: 0,
+    unlocked: ['ar', 'pistol', 'fists', 'frag'],
+    loadout: { primary: 'ar', secondary: 'pistol', melee: 'fists', utility: 'frag' }
+};
+if (!saveData.level) { saveData.level = 1; saveData.xp = 0; }
+
+function addXP(amount) {
+    saveData.xp += amount;
+    while (saveData.xp >= 100) {
+        saveData.xp -= 100;
+        saveData.level++;
+        saveData.keys += 5;
+    }
+    saveProgress();
+}
+
+function saveProgress() {
+    localStorage.setItem('rivals_web_save', JSON.stringify(saveData));
+    document.getElementById('keys-count').innerText = saveData.keys;
+    document.getElementById('player-lvl').innerText = saveData.level;
+    document.getElementById('player-xp').innerText = saveData.xp;
+    document.getElementById('ld-primary').innerText = ARMORY[saveData.loadout.primary].name;
+    document.getElementById('ld-secondary').innerText = ARMORY[saveData.loadout.secondary].name;
+    document.getElementById('ld-melee').innerText = ARMORY[saveData.loadout.melee].name;
+    document.getElementById('ld-utility').innerText = ARMORY[saveData.loadout.utility].name;
+}
+
+let currentTab = 'primary';
+function switchTab(tab, btn) {
+    currentTab = tab;
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    renderArmory();
+}
+
+function renderArmory() {
+    const grid = document.getElementById('weapons-grid');
+    grid.innerHTML = '';
+    Object.values(ARMORY).filter(w => w.slot === currentTab).forEach(w => {
+        const isUnlocked = saveData.unlocked.includes(w.id);
+        const isEquipped = saveData.loadout[w.slot] === w.id;
+        const card = document.createElement('div');
+        card.className = `weapon-card ${isEquipped ? 'equipped' : ''} ${!isUnlocked ? 'locked' : ''}`;
+        let badge = isEquipped ? `<div class="price-tag equipped-tag">ЭКИПИРОВАНО</div>`
+                  : isUnlocked ? `<div class="price-tag owned-tag">ВЫБРАТЬ</div>`
+                  : `<div class="price-tag">🔑 ${w.price} ключей</div>`;
+        card.innerHTML = `<h3>${w.name}</h3><p>${w.desc}</p><p>Урон: ${w.dmg}${w.pellets > 1 ? ' x' + w.pellets : ''}</p>${badge}`;
+        card.onclick = () => {
+            if (isUnlocked) { saveData.loadout[w.slot] = w.id; saveProgress(); renderArmory(); }
+            else if (saveData.keys >= w.price) { saveData.keys -= w.price; saveData.unlocked.push(w.id); saveData.loadout[w.slot] = w.id; saveProgress(); renderArmory(); }
+            else alert(`Нужно ${w.price} 🔑 (выигрывайте раунды и повышайте уровень!)`);
+        };
+        grid.appendChild(card);
+    });
+}
+saveProgress();
+renderArmory();
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 0.9));
+const dirLight = new THREE.DirectionalLight(0xffffff, 0.85);
+dirLight.position.set(25, 50, 25);
+scene.add(dirLight);
+
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: 0x3b4252 }));
+floor.rotation.x = -Math.PI / 2;
+scene.add(floor);
+scene.add(new THREE.GridHelper(80, 40, 0x000000, 0x2e3440));
+
+const obstacles = new Array();
+let currentMap = 'construction';
+
+function createBox(x, y, z, w, h, d, color = 0xd08770) {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color }));
+    mesh.position.set(x, y, z);
+    mesh.userData = { w, h, d };
+    scene.add(mesh);
+    obstacles.push(mesh);
+}
+
+const MAPS = {
+    construction: {
+        sky: 0xf6ad55, floor: 0x5a6577,
+        boxes: [
+            [-14, 11, -14, 2.6, 22, 2.6, 0xfbbf24],    // Мачта крана
+            [-14, 22.8, -14, 3.8, 1.8, 3.8, 0x0284c7], // Кабина крановщика
+            [-3, 23.8, -14, 26, 1.2, 3.0, 0xf59e0b],   // Стрела крана
+            [-22, 23.8, -14, 8, 1.8, 3.2, 0x475569],   // Противовес
+            [-3, 18, -14, 0.4, 10, 0.4, 0x1e293b],     // Трос
+            [-3, 12.5, -14, 4.0, 1.2, 4.0, 0xd97706],  // Подвесная балка
+            [9, 2.5, 6, 12, 5, 10, 0x94a3b8],          // 1-й этаж стройки
+            [9, 7.5, 6, 10, 0.8, 8, 0x64748b],         // 2-й этаж
+            [5, 5.5, 3, 1, 5, 1, 0xdd6b20],
+            [13, 5.5, 9, 1, 5, 1, 0xdd6b20],
+            [1, 1.5, 6, 4, 3, 4, 0xd97706],
+            [0, 1.5, -8, 6, 3, 3, 0xd97706],
+            [-12, 1.5, 12, 5, 3, 5, 0x0ea5e9],
+            [16, 1.5, -14, 6, 3, 4, 0xe11d48]
+        ]
+    },
+    arena: {
+        sky: 0x87ceeb, floor: 0x3b4252,
+        boxes: [
+            [0, 1.5, 0, 6, 3, 6, 0xebcb8b], [-12, 1.5, -10, 4, 3, 8, 0x88c0d0],
+            [12, 1.5, 10, 4, 3, 8, 0x88c0d0], [-12, 1.5, 10, 6, 3, 4, 0xa3be8c], [12, 1.5, -10, 6, 3, 4, 0xa3be8c]
+        ]
+    },
+    station: {
+        sky: 0xb0c4de, floor: 0x4a5568,
+        boxes: [
+            [-9, 2, 0, 4.5, 4, 26, 0xe53e3e], [9, 2, 0, 4.5, 4, 26, 0x3182ce],
+            [0, 1.2, -18, 8, 2.4, 3, 0xa0aec0], [0, 1.2, 18, 8, 2.4, 3, 0xa0aec0], [0, 1, 0, 3, 2, 3, 0xed8936]
+        ]
+    },
+    docks: {
+        sky: 0x63b3ed, floor: 0x2d3748,
+        boxes: [
+            [-14, 2, -12, 5, 4, 11, 0x2b6cb0], [14, 2, 12, 5, 4, 11, 0xc53030],
+            [-14, 2, 12, 5, 4, 11, 0x2f855a], [14, 2, -12, 5, 4, 11, 0xd69e2e], [0, 1.5, 0, 6, 3, 4, 0xb7791f]
+        ]
+    },
+    crossroads: {
+        sky: 0x90cdf4, floor: 0x48bb78,
+        boxes: [
+            [0, 3, 0, 5, 6, 5, 0x2d3748], [-16, 2.5, -16, 8, 5, 8, 0xe53e3e],
+            [16, 2.5, 16, 8, 5, 8, 0x3182ce], [-16, 2, 16, 6, 4, 6, 0xecc94b], [16, 2, -16, 6, 4, 6, 0xecc94b]
+        ]
+    },
+    onyx: {
+        sky: 0x090d16, floor: 0x1a202c,
+        boxes: [
+            [0, 2, 0, 7, 4, 7, 0x6b46c1], [-13, 1.5, -8, 4, 3, 10, 0x00b5d8],
+            [13, 1.5, 8, 4, 3, 10, 0x00b5d8], [-10, 2.5, 14, 5, 5, 5, 0x805ad5], [10, 2.5, -14, 5, 5, 5, 0x805ad5]
+        ]
+    }
+};
+
+function loadMap(mapKey) {
+    currentMap = mapKey;
+    const cfg = MAPS[mapKey] || MAPS.construction;
+    scene.background = new THREE.Color(cfg.sky);
+    scene.fog = new THREE.Fog(cfg.sky, 25, 130);
+    floor.material.color.setHex(cfg.floor);
+    while (obstacles.length > 0) scene.remove(obstacles.pop());
+
+    createBox(0, 15, -40, 80, 30, 2, 0x4c566a);
+    createBox(0, 15, 40, 80, 30, 2, 0x4c566a);
+    createBox(-40, 15, 0, 2, 30, 80, 0x4c566a);
+    createBox(40, 15, 0, 2, 30, 80, 0x4c566a);
+    cfg.boxes.forEach(b => createBox(b[0], b[1], b[2], b[3], b[4], b[5], b[6]));
+}
+
+function selectMap(mapKey, btn) {
+    if (!isPartyLeader && friendConn) return alert('Карту выбирает лидер пати!');
+    document.querySelectorAll('#map-selector .tab-btn').forEach(b => b.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+    loadMap(mapKey);
+    if (friendConn && friendConn.open) friendConn.send({ type: 'SET_MAP', map: mapKey });
+}
+loadMap('construction');
+
+// Оружие в руках игрока
+const gunGroup = new THREE.Group();
+const gunMesh = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.15, 0.6), new THREE.MeshStandardMaterial({ color: 0x222222 }));
+gunMesh.position.set(0.25, -0.22, -0.4);
+gunGroup.add(gunMesh);
+camera.add(gunGroup);
+scene.add(camera);
+
+// Модель бота + оружие в его руках
+const botGroup = new THREE.Group();
+const botTorso = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.5, 0.6), new THREE.MeshStandardMaterial({ color: 0xff1744 }));
+botTorso.position.y = 1.5;
+const botHead = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.8, 0.8), new THREE.MeshStandardMaterial({ color: 0xffcc80 }));
+botHead.position.y = 2.7;
+const botLegs = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.0, 0.5), new THREE.MeshStandardMaterial({ color: 0x2962ff }));
+botLegs.position.y = 0.5;
+const botGunMesh = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.22, 0.9), new THREE.MeshStandardMaterial({ color: 0x111111 }));
+botGunMesh.position.set(0.75, 1.6, 0.5);
+botGroup.add(botTorso, botHead, botLegs, botGunMesh);
+scene.add(botGroup);
+
+// Модель друга в пати (зеленый союзник)
+const friendGroup = new THREE.Group();
+const frTorso = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.5, 0.6), new THREE.MeshStandardMaterial({ color: 0x00e676 }));
+frTorso.position.y = 1.5;
+const frHead = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.8, 0.8), new THREE.MeshStandardMaterial({ color: 0xffcc80 }));
+frHead.position.y = 2.7;
+const frLegs = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.0, 0.5), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
+frLegs.position.y = 0.5;
+friendGroup.add(frTorso, frHead, frLegs);
+friendGroup.visible = false;
+scene.add(friendGroup);
+// --- СИСТЕМА ПАТИ МЕЖДУ ГОРОДАМИ (WEBRTC + STUN + АНТИ-ЛАГ) ---
+let peer = null;
+let friendConn = null;
+let isPartyLeader = true;
+
+function initParty() {
+    if (typeof Peer === 'undefined') {
+        document.getElementById('my-party-code').innerText = 'Ошибка сети';
+        return;
+    }
+    const code = 'RIVALS-' + Math.floor(1000 + Math.random() * 9000);
+    const s1 = String.fromCharCode(115,116,117,110,58,115,116,117,110,46,108,46,103,111,111,103,108,101,46,99,111,109,58,49,57,51,48,50);
+    const s2 = String.fromCharCode(115,116,117,110,58,103,108,111,98,97,108,46,115,116,117,110,46,116,119,105,108,105,111,46,99,111,109,58,51,52,55,56);
+
+    peer = new Peer(code, {
+        debug: 1,
+        config: {
+            iceServers: [
+                { urls: s1 },
+                { urls: s2 }
+            ]
+        }
+    });
+
+    peer.on('open', (id) => {
+        document.getElementById('my-party-code').innerText = id;
+    });
+
+    peer.on('error', (err) => {
+        console.error('PeerJS error:', err);
+        document.getElementById('my-party-code').innerText = 'Нужен HTTPS-сайт';
+    });
+
+    peer.on('connection', (conn) => {
+        friendConn = conn;
+        isPartyLeader = true;
+        setupFriendConnection();
+    });
+}
+
+function copyPartyCode() {
+    const code = document.getElementById('my-party-code').innerText;
+    if (navigator.clipboard) navigator.clipboard.writeText(code);
+    alert('Код пати скопирован: ' + code);
+}
+
+function joinFriendParty() {
+    const inputCode = document.getElementById('join-code-input').value.trim().toUpperCase();
+    if (!inputCode) return alert('Введите код пати друга!');
+    if (!peer) return alert('Сеть загружается...');
+    friendConn = peer.connect(inputCode);
+    isPartyLeader = false;
+    setupFriendConnection();
+}
+
+function setupFriendConnection() {
+    friendConn.on('open', () => {
+        document.getElementById('friend-slot').innerHTML = '<span style="color:#00ffcc; font-weight:bold;">Друг в отряде!</span>';
+        friendGroup.visible = true;
+        friendGroup.position.set(2.5, 0, 5);
+        friendGroup.userData.targetPos = new THREE.Vector3(2.5, 0, 5);
+        if (!isPartyLeader) {
+            const btn = document.getElementById('play-btn');
+            btn.innerText = 'ОЖИДАНИЕ ЛИДЕРА...';
+            btn.style.background = '#475569';
+            btn.disabled = true;
+        } else {
+            friendConn.send({ type: 'SET_MAP', map: currentMap });
+        }
+    });
+
+    friendConn.on('data', (data) => {
+        if (data.type === 'START_MATCH') {
+            startRound();
+        } else if (data.type === 'SET_MAP') {
+            loadMap(data.map);
+            document.querySelectorAll('#map-selector .tab-btn').forEach(b => {
+                b.classList.toggle('active', b.getAttribute('onclick').includes(data.map));
+            });
+        } else if (data.type === 'MOVE') {
+            friendGroup.visible = true;
+            if (!friendGroup.userData.targetPos) {
+                friendGroup.position.set(data.x, data.y - 2.5, data.z);
+                friendGroup.userData.targetPos = new THREE.Vector3();
+            }
+            friendGroup.userData.targetPos.set(data.x, data.y - 2.5, data.z);
+            friendGroup.userData.targetRotY = data.rotY;
+        } else if (data.type === 'HIT_BOT') {
+            bHp -= data.dmg;
+            if (bHp <= 0 && isPlaying) {
+                pScore++;
+                saveData.keys += 3;
+                addXP(35);
+                if (pScore >= 5) { saveData.keys += 10; addXP(80); }
+                saveProgress();
+                endRound("ПОБЕДА В РАУНДЕ! (+3 🔑, +35 XP)");
+            }
+        }
+    });
+
+    friendConn.on('close', () => {
+        document.getElementById('friend-slot').innerHTML = '<span style="color:#94a3b8;">Друг вышел</span>';
+        friendGroup.visible = false;
+        friendConn = null;
+        isPartyLeader = true;
+        const btn = document.getElementById('play-btn');
+        btn.innerText = 'В БОЙ';
+        btn.style.background = '#00e676';
+        btn.disabled = false;
+    });
+}
+
+function hostStartMatch() {
+    if (friendConn && friendConn.open && isPartyLeader) {
+        friendConn.send({ type: 'START_MATCH' });
+    }
+    startRound();
+}
+
+initParty();
+
+let activeSlotIndex = 0;
+const slotKeys = ['primary', 'secondary', 'melee', 'utility'];
+let slotAmmo = new Array(4);
+let isReloading = false, lastShot = 0, botStunTimer = 0;
+let pScore = 0, bScore = 0, pHp = 100, bHp = 100, isPlaying = false;
+
+function getActiveWeapon() {
+    return ARMORY[saveData.loadout[slotKeys[activeSlotIndex]]];
+}
+
+function equipSlot(idx) {
+    if (isReloading) return;
+    activeSlotIndex = idx;
+    const w = getActiveWeapon();
+    gunMesh.material.color.setHex(w.color);
+    if (w.slot === 'melee') gunMesh.scale.set(0.8, 0.8, w.id === 'fists' ? 0.4 : 1.4);
+    else if (w.slot === 'utility') gunMesh.scale.set(1.2, 1.2, 0.35);
+    else if (w.slot === 'secondary') gunMesh.scale.set(0.8, 0.9, 0.6);
+    else gunMesh.scale.set(1, 1, 1.1);
+    document.querySelectorAll('.slot-hud').forEach((el, i) => el.classList.toggle('active', i === idx));
+    updateHUD();
+}
+
+const keys = {};
+let velocity = new THREE.Vector3(), canJump = false, isSliding = false, slideTimer = 0, isMouseDown = false;
+
+document.addEventListener('keydown', e => {
+    keys[e.code] = true;
+    if (!isPlaying) return;
+    if (e.code === 'Digit1') equipSlot(0);
+    if (e.code === 'Digit2') equipSlot(1);
+    if (e.code === 'Digit3') equipSlot(2);
+    if (e.code === 'Digit4') equipSlot(3);
+    if (e.code === 'KeyG') { equipSlot(3); throwGrenade(); }
+    if (e.code === 'KeyR' && !isReloading) {
+        const w = getActiveWeapon();
+        if (w.ammo && slotAmmo[activeSlotIndex] < w.ammo) reload();
+    }
+    if ((e.code === 'ShiftLeft' || e.code === 'KeyC') && canJump && !isSliding) {
+        isSliding = true;
+        slideTimer = 0.5;
+    }
+});
+document.addEventListener('keyup', e => keys[e.code] = false);
+
+document.addEventListener('mousemove', e => {
+    if (!isPlaying) return;
+    camera.rotation.order = 'YXZ';
+    camera.rotation.y -= e.movementX * 0.0022;
+    camera.rotation.x -= e.movementY * 0.0022;
+    camera.rotation.x = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, camera.rotation.x));
+});
+
+document.addEventListener('mousedown', e => {
+    if (!isPlaying || e.button !== 0) return;
+    isMouseDown = true;
+    const w = getActiveWeapon();
+    if (w.slot === 'utility') throwGrenade();
+    else if (w.slot === 'melee') meleeAttack();
+    else shoot();
+});
+document.addEventListener('mouseup', e => { if (e.button === 0) isMouseDown = false; });
+
+const tracers = new Array(), grenades = new Array();
+function createTracer(start, end, color = 0x00ffcc) {
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([start, end]), new THREE.LineBasicMaterial({ color }));
+    scene.add(line);
+    tracers.push({ line, life: 0.08 });
+}
+
+function createExplosion(pos, radius, maxDmg, color = 0xff6d00, allowRocketJump = false) {
+    const sphere = new THREE.Mesh(
+        new THREE.SphereGeometry(radius, 16, 16),
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.6 })
+    );
+    sphere.position.copy(pos);
+    scene.add(sphere);
+    setTimeout(() => scene.remove(sphere), 250);
+
+    // Урон боту
+    const distBot = pos.distanceTo(botGroup.position.clone().add(new THREE.Vector3(0, 1.5, 0)));
+    if (distBot <= radius) {
+        damageBot(Math.max(15, Math.round(maxDmg * (1 - distBot / (radius + 2)))));
+    }
+
+    // ФИЗИКА РОКЕТ-ДЖАМПА ДЛЯ ИГРОКА (позволяет запрыгивать на кран!)
+    if (allowRocketJump) {
+        const playerFeet = camera.position.clone().add(new THREE.Vector3(0, -1.8, 0));
+        const distPlayer = pos.distanceTo(playerFeet);
+        if (distPlayer <= radius * 1.35) {
+            const pushDir = camera.position.clone().sub(pos).normalize();
+            const power = (1 - distPlayer / (radius * 1.4));
+            velocity.y = Math.max(velocity.y, 18 + power * 18);
+            velocity.x += pushDir.x * (12 + power * 14);
+            velocity.z += pushDir.z * (12 + power * 14);
+            canJump = false;
+            isSliding = false;
+        }
+    }
+}
+
+function throwGrenade() {
+    const w = getActiveWeapon();
+    if (slotAmmo[3] <= 0) return;
+    const now = performance.now();
+    if (now - lastShot < 600) return;
+    lastShot = now;
+    slotAmmo[3]--;
+    updateHUD();
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.25, 8, 8), new THREE.MeshStandardMaterial({ color: w.color }));
+    mesh.position.copy(camera.position);
+    const vel = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).multiplyScalar(22).add(new THREE.Vector3(0, 6, 0));
+    scene.add(mesh);
+    grenades.push({ mesh, vel, timer: 1.4, weapon: w });
+}
+
+function meleeAttack() {
+    const w = getActiveWeapon();
+    const now = performance.now();
+    if (now - lastShot < w.rate) return;
+    lastShot = now;
+    gunMesh.position.z -= 0.35;
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2(0, 0), camera);
+    const hits = ray.intersectObjects([botTorso, botHead, botLegs]);
+    if (hits.length > 0 && hits[0].distance <= w.range) damageBot(w.dmg);
+}
+
+function shoot() {
+    if (!isPlaying || isReloading) return;
+    const w = getActiveWeapon();
+    if (w.slot === 'melee' || w.slot === 'utility') return;
+    const now = performance.now();
+    if (now - lastShot < w.rate) return;
+    if (slotAmmo[activeSlotIndex] <= 0) { reload(); return; }
+
+    lastShot = now;
+    slotAmmo[activeSlotIndex]--;
+    updateHUD();
+    camera.rotation.x += 0.012;
+    gunMesh.position.z += 0.08;
+
+    const ray = new THREE.Raycaster();
+    for (let i = 0; i < w.pellets; i++) {
+        ray.setFromCamera(new THREE.Vector2((Math.random() - 0.5) * w.spread, (Math.random() - 0.5) * w.spread), camera);
+        const hits = ray.intersectObjects([...obstacles, botTorso, botHead, botLegs]);
+        let end = ray.ray.origin.clone().add(ray.ray.direction.clone().multiplyScalar(120));
+        if (hits.length > 0) {
+            end = hits[0].point;
+            if (w.explosive) createExplosion(end, 8, w.dmg, 0xff3d00, !!w.rocketJump);
+            else if (hits[0].object === botHead) damageBot(Math.round(w.dmg * 1.8));
+            else if (hits[0].object === botTorso || hits[0].object === botLegs) damageBot(w.dmg);
+        }
+        const gunPos = new THREE.Vector3();
+        gunMesh.getWorldPosition(gunPos);
+        createTracer(gunPos, end, w.id === 'railgun' ? 0xaa00ff : 0x00ffcc);
+    }
+    if (slotAmmo[activeSlotIndex] === 0) reload();
+}
+function reload() {
+    const w = getActiveWeapon();
+    if (isReloading || !w.ammo) return;
+    isReloading = true;
+    document.getElementById('ammo-display').innerText = "ПЕРЕЗАРЯДКА...";
+    setTimeout(() => { slotAmmo[activeSlotIndex] = w.ammo; isReloading = false; updateHUD(); }, w.reload);
+}
+
+function damageBot(dmg) {
+    bHp -= dmg;
+    if (friendConn && friendConn.open) friendConn.send({ type: 'HIT_BOT', dmg });
+    botTorso.material.color.setHex(0xffffff);
+    setTimeout(() => botTorso.material.color.setHex(0xff1744), 60);
+    if (bHp <= 0 && isPlaying) {
+        pScore++;
+        saveData.keys += 3;
+        addXP(35);
+        if (pScore >= 5) { saveData.keys += 10; addXP(80); }
+        saveProgress();
+        endRound("ВЫ ВЫИГРАЛИ РАУНД! (+3 🔑, +35 XP)");
+    }
+}
+
+// --- УМНЫЙ БОТ СО СЛУЧАЙНЫМ ОРУЖИЕМ И ЕГО СМЕНОЙ ---
+const BOT_POOL = ['ar', 'burst', 'shotgun', 'sniper', 'minigun', 'railgun', 'rpg', 'uzi', 'revolver', 'raypistol'];
+let botWeapon = ARMORY.ar;
+let botLastShot = 0, botStrafeDir = 1, botSwitchTimer = 0;
+setInterval(() => { botStrafeDir *= -1; }, 1200);
+
+function equipRandomBotWeapon() {
+    const rndId = BOT_POOL[Math.floor(Math.random() * BOT_POOL.length)];
+    botWeapon = ARMORY[rndId];
+    botGunMesh.material.color.setHex(botWeapon.color);
+    document.getElementById('bot-weapon-badge').innerText = `Оружие бота: ${botWeapon.name}`;
+}
+
+function updateBot(dt) {
+    if (!isPlaying) return;
+    if (botStunTimer > 0) { botStunTimer -= dt; return; }
+
+    botSwitchTimer -= dt;
+    if (botSwitchTimer <= 0) {
+        equipRandomBotWeapon();
+        botSwitchTimer = 5 + Math.random() * 4;
+    }
+
+    const dist = botGroup.position.distanceTo(camera.position);
+    botGroup.lookAt(camera.position.x, 0, camera.position.z);
+    const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(botGroup.quaternion);
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(botGroup.quaternion);
+
+    const idealDist = (botWeapon.id === 'shotgun' || botWeapon.id === 'uzi') ? 8 : 18;
+    if (dist > idealDist) botGroup.position.addScaledVector(forward, 7.5 * dt);
+    botGroup.position.addScaledVector(right, botStrafeDir * 6.5 * dt);
+    botGroup.position.x = Math.max(-36, Math.min(36, botGroup.position.x));
+    botGroup.position.z = Math.max(-36, Math.min(36, botGroup.position.z));
+
+    const now = performance.now();
+    const botFireDelay = Math.max(220, botWeapon.rate * 1.6);
+    if (now - botLastShot > botFireDelay) {
+        botLastShot = now;
+        const botEye = botGroup.position.clone().add(new THREE.Vector3(0, 2.3, 0));
+        const ray = new THREE.Raycaster(botEye, camera.position.clone().sub(botEye).normalize());
+        const hits = ray.intersectObjects(obstacles);
+
+        if (hits.length === 0 || hits[0].distance > dist) {
+            const aimJitter = (Math.random() - 0.5) * 1.6;
+            const endPt = camera.position.clone().add(new THREE.Vector3(aimJitter, -0.4, aimJitter));
+            createTracer(botEye, endPt, botWeapon.id === 'railgun' ? 0xaa00ff : 0xff1744);
+
+            if (botWeapon.explosive) {
+                createExplosion(endPt, 6, Math.round(botWeapon.dmg * 0.45), 0xff3d00, false);
+            }
+            const hitChance = botWeapon.id === 'sniper' || botWeapon.id === 'railgun' ? 0.28 : 0.42;
+            if (Math.random() < hitChance) {
+                const dmgToPlayer = Math.min(45, Math.max(7, Math.round(botWeapon.dmg * 0.55)));
+                pHp -= dmgToPlayer;
+                updateHUD();
+                if (pHp <= 0 && isPlaying) {
+                    bScore++;
+                    addXP(10);
+                    endRound("БОТ ВЫИГРАЛ РАУНД! (+10 XP)");
+                }
+            }
+        }
+    }
+}
+
+// --- ПРОВЕРКА ВЫСОТЫ ПОЛА И ПЛАТФОРМ (КРАН, БАЛКИ, ЭТАЖИ) ---
+function getGroundHeight(x, y, z) {
+    let ground = 0;
+    const feetY = y - 2.3;
+    for (let i = 0; i < obstacles.length; i++) {
+        const box = obstacles[i];
+        const u = box.userData;
+        if (!u) continue;
+        const halfW = u.w * 0.5 + 0.45;
+        const halfD = u.d * 0.5 + 0.45;
+        const topY = box.position.y + u.h * 0.5;
+        if (Math.abs(x - box.position.x) <= halfW && Math.abs(z - box.position.z) <= halfD) {
+            if (feetY >= topY - 0.8 && topY > ground) {
+                ground = topY;
+            }
+        }
+    }
+    return ground;
+}
+
+function startRound() {
+    document.getElementById('menu').style.display = 'none';
+    document.getElementById('round-msg').style.display = 'none';
+    if (document.body.requestPointerLock) document.body.requestPointerLock();
+
+    pHp = 100; bHp = 100; botStunTimer = 0;
+    velocity.set(0, 0, 0);
+    slotAmmo = [
+        ARMORY[saveData.loadout.primary].ammo,
+        ARMORY[saveData.loadout.secondary].ammo,
+        1,
+        ARMORY[saveData.loadout.utility].ammo
+    ];
+    isReloading = false;
+    equipSlot(0);
+    equipRandomBotWeapon();
+    botSwitchTimer = 6;
+
+    document.getElementById('hud-slot-0').innerText = `[1] ${ARMORY[saveData.loadout.primary].name}`;
+    document.getElementById('hud-slot-1').innerText = `[2] ${ARMORY[saveData.loadout.secondary].name}`;
+    document.getElementById('hud-slot-2').innerText = `[3] ${ARMORY[saveData.loadout.melee].name}`;
+    document.getElementById('hud-slot-3').innerText = `[4] ${ARMORY[saveData.loadout.utility].name}`;
+
+    camera.position.set(isPartyLeader ? -2 : 2, 2.5, 30);
+    camera.rotation.set(0, 0, 0);
+    botGroup.position.set(0, 0, -30);
+    isPlaying = true;
+    updateHUD();
+}
+
+function endRound(text) {
+    isPlaying = false; isMouseDown = false;
+    if (document.exitPointerLock) document.exitPointerLock();
+    updateHUD();
+    const msg = document.getElementById('round-msg');
+    msg.innerText = (pScore >= 5 || bScore >= 5)
+        ? (pScore >= 5 ? "ПОБЕДА В МАТЧЕ! (+13 🔑, +115 XP)" : "ПОРАЖЕНИЕ В МАТЧЕ!")
+        : text;
+    msg.style.display = 'block';
+
+    setTimeout(() => {
+        if (pScore >= 5 || bScore >= 5) { pScore = 0; bScore = 0; }
+        renderArmory();
+        if (friendConn && friendConn.open) {
+            friendGroup.position.set(2.5, 0, 5);
+            friendGroup.userData.targetPos = new THREE.Vector3(2.5, 0, 5);
+        }
+        document.getElementById('menu').style.display = 'flex';
+        msg.style.display = 'none';
+    }, 2200);
+}
+
+function updateHUD() {
+    document.getElementById('p-score').innerText = pScore;
+    document.getElementById('b-score').innerText = bScore;
+    document.getElementById('player-hp-fill').style.width = Math.max(0, pHp) + '%';
+    const w = getActiveWeapon();
+    if (!isReloading) {
+        document.getElementById('ammo-display').innerText = w.slot === 'melee'
+            ? "∞"
+            : `${slotAmmo[activeSlotIndex]} / ${w.ammo}`;
+    }
+}
+
+let prevTime = performance.now();
+function animate() {
+    requestAnimationFrame(animate);
+    const time = performance.now();
+    const dt = Math.min((time - prevTime) / 1000, 0.1);
+    prevTime = time;
+    gunMesh.position.z += (-0.4 - gunMesh.position.z) * 10 * dt;
+
+    for (let i = tracers.length - 1; i >= 0; i--) {
+        tracers[i].life -= dt;
+        if (tracers[i].life <= 0) { scene.remove(tracers[i].line); tracers.splice(i, 1); }
+    }
+
+    for (let i = grenades.length - 1; i >= 0; i--) {
+        const g = grenades[i];
+        g.vel.y -= 25 * dt;
+        g.mesh.position.addScaledVector(g.vel, dt);
+        if (g.mesh.position.y <= 0.3) { g.mesh.position.y = 0.3; g.vel.x *= 0.6; g.vel.z *= 0.6; g.vel.y = 0; }
+        g.timer -= dt;
+        if (g.timer <= 0) {
+            if (g.weapon.type === 'flash') { createExplosion(g.mesh.position, 10, 15, 0xffffff, false); botStunTimer = 3.0; }
+            else createExplosion(g.mesh.position, 8, g.weapon.dmg, g.weapon.color, true);
+            scene.remove(g.mesh); grenades.splice(i, 1);
+        }
+    }
+
+    if (isPlaying) {
+        const w = getActiveWeapon();
+        if (isMouseDown && (w.slot === 'primary' || w.slot === 'secondary')) shoot();
+
+        velocity.y -= 26 * dt;
+        velocity.x *= Math.pow(0.08, dt);
+        velocity.z *= Math.pow(0.08, dt);
+
+        const speed = (isSliding ? 24 : 13) * ((w.slot === 'melee' && w.speedBonus) ? w.speedBonus : 1.0);
+        if (isSliding) {
+            slideTimer -= dt;
+            if (slideTimer <= 0) isSliding = false;
+        }
+
+        const dir = new THREE.Vector3();
+        if (keys['KeyW']) dir.z -= 1;
+        if (keys['KeyS']) dir.z += 1;
+        if (keys['KeyA']) dir.x -= 1;
+        if (keys['KeyD']) dir.x += 1;
+        dir.normalize();
+        const move = dir.applyAxisAngle(new THREE.Vector3(0, 1, 0), camera.rotation.y);
+
+        camera.position.x = Math.max(-37, Math.min(37, camera.position.x + (move.x * speed + velocity.x) * dt));
+        camera.position.z = Math.max(-37, Math.min(37, camera.position.z + (move.z * speed + velocity.z) * dt));
+
+        if (keys['Space'] && canJump) {
+            velocity.y = 11.5;
+            canJump = false;
+            isSliding = false;
+        }
+
+        camera.position.y += velocity.y * dt;
+        const groundY = getGroundHeight(camera.position.x, camera.position.y, camera.position.z);
+        const eyeOffset = isSliding ? 1.3 : 2.5;
+
+        if (camera.position.y <= groundY + eyeOffset && velocity.y <= 0) {
+            velocity.y = 0;
+            camera.position.y = groundY + eyeOffset;
+            canJump = true;
+        } else {
+            canJump = false;
+        }
+
+        if (friendConn && friendConn.open) {
+            if (!window.lastNetSend || time - window.lastNetSend > 40) {
+                window.lastNetSend = time;
+                friendConn.send({
+                    type: 'MOVE',
+                    x: Number(camera.position.x.toFixed(2)),
+                    y: Number(camera.position.y.toFixed(2)),
+                    z: Number(camera.position.z.toFixed(2)),
+                    rotY: Number(camera.rotation.y.toFixed(2))
+                });
+            }
+        }
+
+        if (friendGroup.visible && friendGroup.userData.targetPos) {
+            friendGroup.position.lerp(friendGroup.userData.targetPos, Math.min(1, 18 * dt));
+            if (friendGroup.userData.targetRotY !== undefined) {
+                friendGroup.rotation.y += (friendGroup.userData.targetRotY - friendGroup.rotation.y) * Math.min(1, 18 * dt);
+            }
+        }
+
+        updateBot(dt);
+    } else {
+        camera.position.x = Math.sin(time * 0.00035) * 16;
+        camera.position.y = 9;
+        camera.position.z = Math.cos(time * 0.00035) * 18;
+        camera.lookAt(-4, 10, -6);
+    }
+
+    renderer.render(scene, camera);
+}
+animate();
+
+window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+</body>
+</html>
